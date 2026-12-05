@@ -1123,6 +1123,25 @@ function select(code) {
 
 function isSmall() { return window.matchMedia("(max-width: 640px)").matches; }
 
+/* Data-label placement: when Primary and Secondary points sit close together, the higher value's label stays
+   above its point and the lower value's label goes below its point, so the two numbers never collide. */
+function lblLayout(c) {
+  var ch = c.chart, y = ch.scales && ch.scales.y, base = { align: "top", offset: 4 };
+  if (!y) return base;
+  var d = ch.data.datasets, i = c.dataIndex;
+  var a = d[0].data[i] || 0, b = d[1].data[i] || 0;
+  if (!a || !b) return base;                       /* a zero value has no label, nothing to collide with */
+  var H = 17, ROOM = 22;                           /* label height incl. gap · space needed under a point */
+  var mine = c.datasetIndex === 0 ? a : b, other = c.datasetIndex === 0 ? b : a;
+  var pm = y.getPixelForValue(mine), po = y.getPixelForValue(other), dy = Math.abs(pm - po);
+  if (dy >= H) return base;
+  var isLower = mine < other || (mine === other && c.datasetIndex === 1);
+  var lowerPix = isLower ? pm : po;
+  var canGoBelow = (y.bottom - lowerPix) >= ROOM;
+  if (isLower) return canGoBelow ? { align: "bottom", offset: 4 } : base;
+  return canGoBelow ? base : { align: "top", offset: 4 + (H - dy) };   /* no room below: lift the higher label */
+}
+
 function drawChart(r) {
   var ctx = el("trendChart");
   if (chart) { chart.destroy(); chart = null; }
@@ -1148,7 +1167,9 @@ function drawChart(r) {
         legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 8, font: { size: small ? 11 : 12 } } },
         datalabels: {
           display: !small, /* labels overlap on phones — values still show on tap */
-          align: "top", offset: 4, color: "#4B5563", font: { size: 10, weight: "600" },
+          align: function (c) { return lblLayout(c).align; },
+          offset: function (c) { return lblLayout(c).offset; },
+          color: "#4B5563", font: { size: 10, weight: "600" },
           formatter: function (v) { return v ? fmtMoney(v) : ""; }
         },
         tooltip: { callbacks: { label: function (c) { return c.dataset.label + ": " + fmtMoney(c.parsed.y); } } }
